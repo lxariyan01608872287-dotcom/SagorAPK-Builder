@@ -195,7 +195,7 @@ jobs:
           shutil.copy2(os.path.join("custom_apps", slug, "index.html"), os.path.join(assets_dir, "index.html"))
 
           with open(os.path.join(java_dir, "MainActivity.kt"), "w") as f:
-              f.write(f'''package com.sagor.custom
+              f.write('''package com.sagor.custom
 
           import android.annotation.SuppressLint
           import android.app.Activity
@@ -226,7 +226,7 @@ jobs:
           class MainActivity : Activity() {
               private lateinit var webView: WebView
               private lateinit var lockBanner: TextView
-              private val creatorKey = "{lic_key}"
+              private val creatorKey = "' + lic_key + '"
               private val licensesUrl = "https://raw.githubusercontent.com/lxariyan01608872287-dotcom/SagorAI-Updates/main/licenses.json"
               private val handler = Handler(Looper.getMainLooper())
               private var filePathCallback: ValueCallback<Array<Uri>>? = null
