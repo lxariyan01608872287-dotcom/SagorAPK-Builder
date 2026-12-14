@@ -264,7 +264,7 @@ jobs:
                   Thread {
                       val prefs = getSharedPreferences("sagor_guard", Context.MODE_PRIVATE)
                       try {
-                          val conn = (URL("$licensesUrl?t=${{System.currentTimeMillis()}}").openConnection() as HttpsURLConnection).apply {
+                          val conn = (URL("$licensesUrl?t=${System.currentTimeMillis()}").openConnection() as HttpsURLConnection).apply {
                               requestMethod = "GET"
                               connectTimeout = 8000
                               readTimeout = 8000
