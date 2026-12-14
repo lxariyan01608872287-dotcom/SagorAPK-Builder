@@ -1,0 +1,432 @@
+name: Build Custom User App APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'Display name of the custom app'
+        required: true
+        type: string
+      app_slug:
+        description: 'Unique alphanumeric slug for package and folder'
+        required: true
+        type: string
+      license_key:
+        description: 'Creator license key for remote kill-switch'
+        required: false
+        default: 'OWNER'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build_custom_apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate standalone Android project
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          APP_SLUG: ${{ inputs.app_slug }}
+          LICENSE_KEY: ${{ inputs.license_key }}
+        run: |
+          python3 - << 'PYEOF'
+          import os, shutil, xml.sax.saxutils as sax
+
+          app_name = os.environ["APP_NAME"].strip() or "SAGOR App"
+          slug = os.environ["APP_SLUG"].strip()
+          lic_key = (os.environ.get("LICENSE_KEY") or "OWNER").strip() or "OWNER"
+
+          root = "custom_build"
+          app_dir = os.path.join(root, "app")
+          src_main = os.path.join(app_dir, "src", "main")
+          java_dir = os.path.join(src_main, "java", "com", "sagor", "custom")
+          assets_dir = os.path.join(src_main, "assets")
+          res_dir = os.path.join(src_main, "res")
+          values_dir = os.path.join(res_dir, "values")
+
+          os.makedirs(java_dir, exist_ok=True)
+          os.makedirs(assets_dir, exist_ok=True)
+          os.makedirs(values_dir, exist_ok=True)
+
+          with open(os.path.join(root, "settings.gradle.kts"), "w") as f:
+              f.write('''pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "SagorCustomApp"
+          include(":app")
+          ''')
+
+          with open(os.path.join(root, "build.gradle.kts"), "w") as f:
+              f.write('''plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          ''')
+
+          with open(os.path.join(root, "gradle.properties"), "w") as f:
+              f.write("org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n")
+
+          with open(os.path.join(app_dir, "build.gradle.kts"), "w") as f:
+              f.write(f'''plugins {{
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }}
+
+          android {{
+              namespace = "com.sagor.custom"
+              compileSdk = 34
+
+              defaultConfig {{
+                  applicationId = "com.sagor.app.{slug}"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }}
+
+              buildTypes {{
+                  release {{
+                      isMinifyEnabled = false
+                  }}
+              }}
+
+              compileOptions {{
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }}
+
+              kotlinOptions {{
+                  jvmTarget = "17"
+              }}
+          }}
+          ''')
+
+          with open(os.path.join(src_main, "AndroidManifest.xml"), "w") as f:
+              f.write('''<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          ''')
+
+          escaped_name = sax.escape(app_name)
+          with open(os.path.join(values_dir, "strings.xml"), "w") as f:
+              f.write(f'''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">{escaped_name}</string>
+          </resources>
+          ''')
+
+          # Copy launcher icons from main repo or create fallback vector icon for member repos
+          repo_res = os.path.join("app", "src", "main", "res")
+          has_mipmap = os.path.exists(os.path.join(repo_res, "mipmap-mdpi"))
+          if has_mipmap:
+              for folder in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi", "mipmap-anydpi-v26", "drawable-nodpi"]:
+                  src_sub = os.path.join(repo_res, folder)
+                  if os.path.exists(src_sub):
+                      shutil.copytree(src_sub, os.path.join(res_dir, folder), dirs_exist_ok=True)
+              bg_xml = os.path.join(repo_res, "values", "ic_launcher_bg.xml")
+              if os.path.exists(bg_xml):
+                  shutil.copy2(bg_xml, os.path.join(values_dir, "ic_launcher_bg.xml"))
+          else:
+              mipmap_any = os.path.join(res_dir, "mipmap-anydpi-v26")
+              drawable_dir = os.path.join(res_dir, "drawable")
+              os.makedirs(mipmap_any, exist_ok=True)
+              os.makedirs(drawable_dir, exist_ok=True)
+              with open(os.path.join(drawable_dir, "ic_sagor_fg.xml"), "w") as icf:
+                  icf.write("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#050A14" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#00E5FF" android:pathData="M54,24a30,30 0 1,0 0,60a30,30 0 1,0 0,-60zM54,34a20,20 0 1,1 0,40a20,20 0 1,1 0,-40z"/>
+    <path android:fillColor="#38BDF8" android:pathData="M54,42a12,12 0 1,0 0,24a12,12 0 1,0 0,-24z"/>
+</vector>""")
+              with open(os.path.join(mipmap_any, "ic_launcher.xml"), "w") as icm:
+                  icm.write("""<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_sagor_fg"/>
+    <foreground android:drawable="@drawable/ic_sagor_fg"/>
+</adaptive-icon>""")
+
+          # Copy generated HTML
+          shutil.copy2(os.path.join("custom_apps", slug, "index.html"), os.path.join(assets_dir, "index.html"))
+
+          with open(os.path.join(java_dir, "MainActivity.kt"), "w") as f:
+              f.write(f'''package com.sagor.custom
+
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.app.DownloadManager
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.net.Uri
+          import android.os.Bundle
+          import android.os.Environment
+          import android.os.Handler
+          import android.os.Looper
+          import android.view.Gravity
+          import android.view.View
+          import android.webkit.PermissionRequest
+          import android.webkit.URLUtil
+          import android.webkit.ValueCallback
+          import android.webkit.WebChromeClient
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.FrameLayout
+          import android.widget.TextView
+          import android.widget.Toast
+          import org.json.JSONObject
+          import java.net.URL
+          import javax.net.ssl.HttpsURLConnection
+
+          class MainActivity : Activity() {
+              private lateinit var webView: WebView
+              private lateinit var lockBanner: TextView
+              private val creatorKey = "{lic_key}"
+              private val licensesUrl = "https://raw.githubusercontent.com/lxariyan01608872287-dotcom/SagorAI-Updates/main/licenses.json"
+              private val handler = Handler(Looper.getMainLooper())
+              private var filePathCallback: ValueCallback<Array<Uri>>? = null
+              private val FILE_CHOOSER_REQUEST_CODE = 1001
+
+              private val checkRunnable = object : Runnable {
+                  override fun run() {
+                      verifyLicenseRemote()
+                      handler.postDelayed(this, 30_000L)
+                  }
+              }
+
+              private fun applyLockState(locked: Boolean, reason: String) {
+                  runOnUiThread {
+                      if (locked) {
+                          webView.visibility = View.GONE
+                          lockBanner.text = "🔒 Access Locked by SAGOR AI\n\n$reason"
+                          lockBanner.visibility = View.VISIBLE
+                      } else {
+                          lockBanner.visibility = View.GONE
+                          webView.visibility = View.VISIBLE
+                      }
+                  }
+              }
+
+              private fun verifyLicenseRemote() {
+                  if (creatorKey.equals("OWNER", ignoreCase = true)) {
+                      applyLockState(false, "")
+                      return
+                  }
+                  if (creatorKey.equals("FREE_TRIAL", ignoreCase = true)) {
+                      applyLockState(true, "ফ্রি ট্রায়ালে বানানো অ্যাপ। অনুমোদিত VIP License Key প্রয়োজন।")
+                      return
+                  }
+                  Thread {
+                      val prefs = getSharedPreferences("sagor_guard", Context.MODE_PRIVATE)
+                      try {
+                          val conn = (URL("$licensesUrl?t=${{System.currentTimeMillis()}}").openConnection() as HttpsURLConnection).apply {
+                              requestMethod = "GET"
+                              connectTimeout = 8000
+                              readTimeout = 8000
+                              setRequestProperty("Cache-Control", "no-cache")
+                          }
+                          if (conn.responseCode in 200..299) {
+                              val body = conn.inputStream.bufferedReader().use { it.readText() }
+                              val arr = JSONObject(body).optJSONArray("licenses")
+                              var found = false
+                              var active = false
+                              var expired = false
+                              if (arr != null) {
+                                  for (i in 0 until arr.length()) {
+                                      val o = arr.optJSONObject(i) ?: continue
+                                      if (o.optString("key", "").equals(creatorKey, ignoreCase = true)) {
+                                          found = true
+                                          active = o.optBoolean("active", true)
+                                          val exp = o.optLong("expiresAt", 0L)
+                                          if (exp > 0L && exp <= System.currentTimeMillis()) expired = true
+                                          break
+                                      }
+                                  }
+                              }
+                              val locked = !found || !active || expired
+                              prefs.edit().putBoolean("locked", locked).apply()
+                              val msg = when {
+                                  !found -> "এই অ্যাপের লাইসেন্স কী ডিলিট করা হয়েছে।"
+                                  expired -> "লাইসেন্সের মেয়াদ শেষ হয়ে গেছে।"
+                                  !active -> "Owner কর্তৃক এই অ্যাপটি লক করা হয়েছে।"
+                                  else -> ""
+                              }
+                              applyLockState(locked, msg)
+                          } else {
+                              if (prefs.getBoolean("locked", false)) {
+                                  applyLockState(true, "Owner কর্তৃক এই অ্যাপটি লক করা হয়েছে।")
+                              }
+                          }
+                          conn.disconnect()
+                      } catch (_: Exception) {
+                          if (prefs.getBoolean("locked", false)) {
+                              applyLockState(true, "Owner কর্তৃক এই অ্যাপটি লক করা হয়েছে।")
+                          }
+                      }
+                  }.start()
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = Color.parseColor("#050A14")
+                  window.navigationBarColor = Color.parseColor("#050A14")
+                  val rootLayout = FrameLayout(this)
+                  webView = WebView(this).apply {
+                      setBackgroundColor(Color.parseColor("#050A14"))
+                      settings.javaScriptEnabled = true
+                      settings.domStorageEnabled = true
+                      settings.allowFileAccess = true
+                      settings.databaseEnabled = true
+                      webViewClient = WebViewClient()
+                      webChromeClient = object : WebChromeClient() {
+                          override fun onPermissionRequest(request: PermissionRequest?) {
+                              request?.grant(request.resources)
+                          }
+                          override fun onShowFileChooser(
+                              webView: WebView?,
+                              filePathCallback: ValueCallback<Array<Uri>>?,
+                              fileChooserParams: FileChooserParams?
+                          ): Boolean {
+                              this@MainActivity.filePathCallback?.onReceiveValue(null)
+                              this@MainActivity.filePathCallback = filePathCallback
+                              return try {
+                                  val intent = fileChooserParams?.createIntent()
+                                      ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                          addCategory(Intent.CATEGORY_OPENABLE)
+                                          type = "*/*"
+                                      }
+                                  startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE)
+                                  true
+                              } catch (e: Exception) {
+                                  this@MainActivity.filePathCallback = null
+                                  false
+                              }
+                          }
+                      }
+                      setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                          try {
+                              val request = DownloadManager.Request(Uri.parse(url))
+                              val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                              request.setMimeType(mimeType)
+                              request.addRequestHeader("User-Agent", userAgent)
+                              request.setTitle(fileName)
+                              request.setDescription("Downloading file...")
+                              request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                              request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                              val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                              dm.enqueue(request)
+                              Toast.makeText(this@MainActivity, "Downloading $fileName...", Toast.LENGTH_SHORT).show()
+                          } catch (e: Exception) {
+                              try {
+                                  startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                              } catch (_: Exception) {}
+                          }
+                      }
+                      loadUrl("file:///android_asset/index.html")
+                  }
+                  lockBanner = TextView(this).apply {
+                      setBackgroundColor(Color.parseColor("#03060E"))
+                      setTextColor(Color.parseColor("#FF6E6E"))
+                      textSize = 18f
+                      gravity = Gravity.CENTER
+                      setPadding(48, 48, 48, 48)
+                      visibility = View.GONE
+                  }
+                  rootLayout.addView(webView)
+                  rootLayout.addView(lockBanner)
+                  setContentView(rootLayout)
+                  handler.post(checkRunnable)
+              }
+
+              override fun onDestroy() {
+                  handler.removeCallbacks(checkRunnable)
+                  super.onDestroy()
+              }
+
+              @Deprecated("Deprecated in Java")
+              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+                  if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
+                      val results = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                      filePathCallback?.onReceiveValue(results)
+                      filePathCallback = null
+                  } else {
+                      @Suppress("DEPRECATION")
+                      super.onActivityResult(requestCode, resultCode, data)
+                  }
+              }
+
+              @Deprecated("Deprecated in Java")
+              override fun onBackPressed() {
+                  if (::webView.isInitialized && webView.canGoBack()) {
+                      webView.goBack()
+                  } else {
+                      @Suppress("DEPRECATION")
+                      super.onBackPressed()
+                  }
+              }
+          }
+          ''')
+          PYEOF
+
+      - name: Build Custom APK
+        working-directory: custom_build
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare APK Artifact
+        env:
+          APP_SLUG: ${{ inputs.app_slug }}
+        run: cp custom_build/app/build/outputs/apk/debug/app-debug.apk "${APP_SLUG}.apk"
+
+      - name: Publish Custom App Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ inputs.app_slug }}
+          name: "${{ inputs.app_name }}"
+          files: ${{ inputs.app_slug }}.apk
+          make_latest: false
