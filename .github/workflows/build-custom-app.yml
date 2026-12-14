@@ -243,7 +243,7 @@ jobs:
                   runOnUiThread {
                       if (locked) {
                           webView.visibility = View.GONE
-                          lockBanner.text = "🔒 Access Locked by SAGOR AI\n\n$reason"
+                          lockBanner.text = "🔒 Access Locked by SAGOR AI: $reason"
                           lockBanner.visibility = View.VISIBLE
                       } else {
                           lockBanner.visibility = View.GONE
