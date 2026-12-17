@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.sadiya.ai"
+        applicationId = "com.rajiya.ai"
         minSdk = 26
         targetSdk = 34
         versionCode = 79
