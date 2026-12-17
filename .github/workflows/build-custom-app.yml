@@ -178,24 +178,15 @@ jobs:
               os.makedirs(mipmap_any, exist_ok=True)
               os.makedirs(drawable_dir, exist_ok=True)
               with open(os.path.join(drawable_dir, "ic_sagor_fg.xml"), "w") as icf:
-                  icf.write("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
-                android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-                <path android:fillColor="#050A14" android:pathData="M0,0h108v108h-108z"/>
-                <path android:fillColor="#00E5FF" android:pathData="M54,24a30,30 0 1,0 0,60a30,30 0 1,0 0,-60zM54,34a20,20 0 1,1 0,40a20,20 0 1,1 0,-40z"/>
-                <path android:fillColor="#38BDF8" android:pathData="M54,42a12,12 0 1,0 0,24a12,12 0 1,0 0,-24z"/>
-            </vector>""")
+                  icf.write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#050A14" android:pathData="M0,0h108v108h-108z"/><path android:fillColor="#00E5FF" android:pathData="M54,24a30,30 0 1,0 0,60a30,30 0 1,0 0,-60zM54,34a20,20 0 1,1 0,40a20,20 0 1,1 0,-40z"/><path android:fillColor="#38BDF8" android:pathData="M54,42a12,12 0 1,0 0,24a12,12 0 1,0 0,-24z"/></vector>')
               with open(os.path.join(mipmap_any, "ic_launcher.xml"), "w") as icm:
-                  icm.write("""<?xml version="1.0" encoding="utf-8"?>
-            <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-                <background android:drawable="@drawable/ic_sagor_fg"/>
-                <foreground android:drawable="@drawable/ic_sagor_fg"/>
-            </adaptive-icon>""")
+                  icm.write('<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_sagor_fg"/><foreground android:drawable="@drawable/ic_sagor_fg"/></adaptive-icon>')
 
           # Copy generated HTML
           shutil.copy2(os.path.join("custom_apps", slug, "index.html"), os.path.join(assets_dir, "index.html"))
 
           with open(os.path.join(java_dir, "MainActivity.kt"), "w") as f:
-              f.write(r'''package com.sagor.custom
+              f.write(f'''package com.sagor.custom
 
           import android.annotation.SuppressLint
           import android.app.Activity
@@ -226,7 +217,7 @@ jobs:
           class MainActivity : Activity() {
               private lateinit var webView: WebView
               private lateinit var lockBanner: TextView
-              private val creatorKey = "''' + lic_key + r'''"
+              private val creatorKey = "{lic_key}"
               private val licensesUrl = "https://raw.githubusercontent.com/lxariyan01608872287-dotcom/SagorAI-Updates/main/licenses.json"
               private val handler = Handler(Looper.getMainLooper())
               private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -243,7 +234,7 @@ jobs:
                   runOnUiThread {
                       if (locked) {
                           webView.visibility = View.GONE
-                          lockBanner.text = "🔒 Access Locked by SAGOR AI: $reason"
+                          lockBanner.text = "🔒 Access Locked by SAGOR AI\n\n$reason"
                           lockBanner.visibility = View.VISIBLE
                       } else {
                           lockBanner.visibility = View.GONE
@@ -264,7 +255,7 @@ jobs:
                   Thread {
                       val prefs = getSharedPreferences("sagor_guard", Context.MODE_PRIVATE)
                       try {
-                          val conn = (URL("$licensesUrl?t=${System.currentTimeMillis()}").openConnection() as HttpsURLConnection).apply {
+                          val conn = (URL("$licensesUrl?t=${{System.currentTimeMillis()}}").openConnection() as HttpsURLConnection).apply {
                               requestMethod = "GET"
                               connectTimeout = 8000
                               readTimeout = 8000
