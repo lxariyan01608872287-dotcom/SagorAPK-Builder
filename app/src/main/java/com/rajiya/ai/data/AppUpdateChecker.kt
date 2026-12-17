@@ -30,7 +30,7 @@ object AppUpdateChecker {
     fun checkForUpdate(context: Context): AppUpdateInfo? {
         return try {
             val currentVersionCode = getInstalledVersionCode(context)
-            val conn = (URL(VERSION_CHECK_URL).openConnection() as HttpURLConnection).apply {
+            val conn = (URL("$VERSION_CHECK_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 6000
                 readTimeout = 6000
@@ -121,6 +121,7 @@ object AppUpdateChecker {
 
             val totalBytes = activeConn.contentLengthLong
             val outFile = File(context.cacheDir, "SagorAI-update.apk")
+            if (outFile.exists()) outFile.delete()
             activeConn.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
                     val buf = ByteArray(16 * 1024)

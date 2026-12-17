@@ -96,9 +96,9 @@ class WakeWordService : Service() {
         if (matches.isNullOrEmpty() || isPausedForLiveVoice) return
         val hit = matches.any { raw ->
             val s = raw.lowercase()
-            s.contains("hey sagor") || s.contains("hi sagor") || s.contains("ok sagor") ||
-                s.contains("হেই সাগর") || s.contains("হে সাগর") || s.contains("ওকে সাগর") ||
-                s.trim() == "sagor" || s.trim() == "সাগর"
+            s.contains("hey sadiya") || s.contains("hi sadiya") || s.contains("ok sadiya") ||
+                s.contains("হেই সাদিয়া") || s.contains("হে সাদিয়া") || s.contains("ওকে সাদিয়া") ||
+                s.trim() == "sadiya" || s.trim() == "সাদিয়া"
         }
         if (hit) {
             isPausedForLiveVoice = true
@@ -119,7 +119,7 @@ class WakeWordService : Service() {
 
     private fun buildNotification(): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val chId = "sagor_wake_word"
+        val chId = "sadiya_wake_word"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(chId, "Hey Sagor Wake Word", NotificationManager.IMPORTANCE_LOW)
             nm.createNotificationChannel(ch)

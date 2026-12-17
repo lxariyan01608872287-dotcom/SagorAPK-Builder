@@ -1,4 +1,4 @@
-name: Build and Release SadiyaAI APK
+name: Build and Release SagorAI APK
 
 on:
   push:
@@ -30,8 +30,8 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Prepare SadiyaAI.apk
-        run: cp app/build/outputs/apk/debug/app-debug.apk SadiyaAI.apk
+      - name: Prepare SagorAI.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SagorAI.apk
 
       - name: Read versionName
         id: ver
@@ -43,6 +43,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: "Sadiya AI ${{ steps.ver.outputs.tag }}"
-          files: SadiyaAI.apk
+          name: "SAGOR AI ${{ steps.ver.outputs.tag }}"
+          files: SagorAI.apk
           make_latest: true

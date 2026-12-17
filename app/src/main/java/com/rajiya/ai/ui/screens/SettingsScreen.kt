@@ -67,12 +67,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.rajiya.ai.data.AdManager
 import com.rajiya.ai.data.SecureSettingsRepository
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,6 +85,7 @@ import com.rajiya.ai.notifications.RajiyaNotificationListenerService
 import com.rajiya.ai.overlay.FloatingOrbService
 import com.rajiya.ai.state.AiConnectionStatus
 import com.rajiya.ai.state.RajiyaUiState
+import com.rajiya.ai.ui.components.BackdropTheme
 import com.rajiya.ai.ui.components.JarvisBackdrop
 import com.rajiya.ai.ui.components.premierGlow
 import com.rajiya.ai.ui.theme.AmberAlert
@@ -117,6 +120,10 @@ fun SettingsScreen(
     onToggleWakeWord: () -> Unit = {},
     onSaveBackupApiKeys: (String, String) -> Unit = { _, _ -> },
     onSaveHfToken: (String) -> Unit = {},
+    onSaveThemeMode: (String) -> Unit = {},
+    onPickGalleryWallpaper: (Uri) -> Unit = {},
+    onClearWallpaper: () -> Unit = {},
+    onSaveAdMobConfig: (String, Boolean) -> Unit = { _, _ -> },
     onToggleAutoRotateKeys: (Boolean) -> Unit = {},
     onSaveTelegramConfig: (String, String) -> Unit = { _, _ -> },
     onTestTelegramReport: (String, String) -> Unit = { _, _ -> },
@@ -131,6 +138,11 @@ fun SettingsScreen(
     var backupKey1Input by remember(uiState.backupApiKey1) { mutableStateOf(uiState.backupApiKey1) }
     var backupKey2Input by remember(uiState.backupApiKey2) { mutableStateOf(uiState.backupApiKey2) }
     var hfTokenInput by remember(uiState.hfToken) { mutableStateOf(uiState.hfToken) }
+    var adUnitInput by remember(uiState.adMobRewardedUnitId) { mutableStateOf(uiState.adMobRewardedUnitId) }
+    var adsEnabledInput by remember(uiState.adsForFreeUsersEnabled) { mutableStateOf(uiState.adsForFreeUsersEnabled) }
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickGalleryWallpaper(uri)
+    }
     var showClearConfirm by remember { mutableStateOf(false) }
     var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var orbActive by remember { mutableStateOf(FloatingOrbService.isRunning) }
@@ -243,7 +255,7 @@ fun SettingsScreen(
         )
     }
 
-    JarvisBackdrop {
+    JarvisBackdrop(theme = BackdropTheme.CRIMSON_GOLD) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1011,6 +1023,77 @@ fun SettingsScreen(
                             ) {
                                 Text("Save Free HF Token", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "OWNER MONETIZATION (ADMOB INCOME)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberAlert
+                            )
+                            Text(
+                                text = "ফ্রি ইউজাররা ভয়েস চালালে আপনার AdMob অ্যাড দেখাবে (VIP ইউজাররা অ্যাড ফ্রি)",
+                                fontSize = 10.sp,
+                                color = InkSecondary
+                            )
+                            OutlinedTextField(
+                                value = adUnitInput,
+                                onValueChange = { adUnitInput = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("ca-app-pub-xxxx/yyyy (Rewarded Ad Unit)", color = InkSecondary.copy(alpha = 0.6f), fontSize = 11.sp) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = AmberAlert,
+                                    unfocusedBorderColor = HudBorder,
+                                    focusedTextColor = InkPrimary,
+                                    unfocusedTextColor = InkPrimary
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { adsEnabledInput = !adsEnabledInput },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (adsEnabledInput) EmeraldReady.copy(alpha = 0.2f) else VoidBlack.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (adsEnabledInput) EmeraldReady else HudBorder)
+                                ) {
+                                    Text(
+                                        text = if (adsEnabledInput) "Ads: ON (Free Users)" else "Ads: OFF",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (adsEnabledInput) EmeraldReady else InkSecondary,
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Button(
+                                    onClick = { onSaveAdMobConfig(adUnitInput, adsEnabledInput) },
+                                    modifier = Modifier.height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AmberAlert, contentColor = VoidBlack)
+                                ) {
+                                    Text("Save Ad Config", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    AdManager.showRewardedAdIfRequired(
+                                        activity = context as? android.app.Activity,
+                                        isVipOrOwner = false,
+                                        adsEnabled = true,
+                                        unitId = adUnitInput
+                                    ) {}
+                                },
+                                modifier = Modifier.fillMaxWidth().height(36.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, AmberAlert.copy(alpha = 0.65f))
+                            ) {
+                                Text("Test Ad / Promo Preview", fontSize = 11.sp, color = AmberAlert, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -1097,6 +1180,90 @@ fun SettingsScreen(
                         )
                     ) {
                         TelegramLogoIcon(iconSize = 26)
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = HudSurface.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, ArcCyan.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "THEME & GALLERY WALLPAPER",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "নিজের পছন্দমতো থিম কালার বা গ্যালারির ছবি ওয়ালপেপার হিসেবে সেট করুন",
+                            fontSize = 11.sp,
+                            color = InkSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("AUTO", "ROYAL_AURORA", "OCEAN_NEON", "CRIMSON_GOLD").forEach { mode ->
+                                val selected = uiState.themeMode.equals(mode, ignoreCase = true)
+                                val shortLabel = when (mode) {
+                                    "ROYAL_AURORA" -> "AURORA"
+                                    "OCEAN_NEON" -> "OCEAN"
+                                    "CRIMSON_GOLD" -> "GOLD"
+                                    else -> "AUTO"
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSaveThemeMode(mode) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) ArcCyan.copy(alpha = 0.22f) else VoidBlack.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (selected) ArcCyan else HudBorder)
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) ArcCyan else InkSecondary,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { wallpaperPicker.launch("image/*") },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ArcCyan, contentColor = VoidBlack)
+                            ) {
+                                Text("Gallery Wallpaper", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { onClearWallpaper() },
+                                modifier = Modifier.height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, HudBorder)
+                            ) {
+                                Text("Default", fontSize = 11.sp, color = InkPrimary)
+                            }
+                        }
+                        if (uiState.customWallpaperPath.isNotBlank()) {
+                            Text(
+                                text = "Custom Gallery Wallpaper Active",
+                                fontSize = 11.sp,
+                                color = EmeraldReady,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
 
@@ -1223,7 +1390,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = "Say 'Hey Sagor' or 'হেই সাগর' anytime without touching your phone to launch Live Voice automatically.",
+                            text = "Say 'Hey Sagor' or 'হেই সাদিয়া' anytime without touching your phone to launch Live Voice automatically.",
                             fontSize = 12.sp,
                             color = InkSecondary
                         )

@@ -73,6 +73,10 @@ data class RajiyaUiState(
     val backupApiKey1: String = "",
     val backupApiKey2: String = "",
     val hfToken: String = "",
+    val themeMode: String = "AUTO",
+    val customWallpaperPath: String = "",
+    val adMobRewardedUnitId: String = "",
+    val adsForFreeUsersEnabled: Boolean = false,
     val autoRotateKeysEnabled: Boolean = true,
     val selectedModel: String = SecureSettingsRepository.DEFAULT_MODEL,
     val availableModels: List<String> = listOf(
@@ -204,6 +208,11 @@ class RajiyaViewModel(application: Application) : AndroidViewModel(application) 
                 selectedLiveModel = liveModel,
                 selectedVoiceName = voiceName,
                 preferredLanguage = lang,
+                hfToken = repo.getHfToken(),
+                themeMode = repo.getThemeMode(),
+                customWallpaperPath = repo.getCustomWallpaperPath(),
+                adMobRewardedUnitId = repo.getAdMobRewardedUnitId(),
+                adsForFreeUsersEnabled = repo.isAdsForFreeUsersEnabled(),
                 isWakeWordEnabled = wakeEnabled,
                 builtApps = appBuilderRepo.listApps(),
                 chatMessages = savedMessages,
@@ -236,7 +245,16 @@ class RajiyaViewModel(application: Application) : AndroidViewModel(application) 
                             isAppLocked = true,
                             isLicensed = false,
                             licenseStatus = licenseManager.getLicenseStatusInfo(),
-                            licenseError = "আপনার লাইসেন্স কী-টি বন্ধ করা হয়েছে। নতুন কী দিন।"
+                            licenseError = "আপনার লাইসেন্স কী-টি সাময়িকভাবে বন্ধ করা হয়েছে।"
+                        )
+                    }
+                } else if (_uiState.value.isAppLocked && licenseManager.getSavedLicenseKey().isNotBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isAppLocked = false,
+                            isLicensed = true,
+                            licenseStatus = licenseManager.getLicenseStatusInfo(),
+                            licenseError = ""
                         )
                     }
                 }
@@ -921,7 +939,7 @@ class RajiyaViewModel(application: Application) : AndroidViewModel(application) 
                 inputVideoMimeType = inputVideoMimeType,
                 useWebSearch = state.isWebSearchEnabled,
                 memoryContext = memoryRepo.buildMemoryContextForPrompt(),
-                hfToken = settingsRepo.getHfToken(),
+                hfToken = repo.getHfToken(),
                 onExecuteAction = { name, args ->
                     withContext(Dispatchers.Main) {
                         val outcome = deviceActions.execute(name, args)
@@ -935,7 +953,8 @@ class RajiyaViewModel(application: Application) : AndroidViewModel(application) 
             if (res is ChatApiResult.Success) break
             val err = (res as ChatApiResult.Failure).errorMessage
             val isQuota = err.contains("429") || err.contains("quota", ignoreCase = true) ||
-                err.contains("rate limit", ignoreCase = true) || err.contains("resource_exhausted", ignoreCase = true)
+                err.contains("rate limit", ignoreCase = true) || err.contains("resource_exhausted", ignoreCase = true) ||
+                err.contains("লিমিট") || err.contains("ক্রেডিট")
             if (!isQuota || idx == candidateKeys.lastIndex) break
         }
         when (res) {
@@ -1058,13 +1077,57 @@ class RajiyaViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Settings & API Config ---
 
+    fun saveThemeMode(mode: String) {
+        val clean = mode.trim().ifBlank { "AUTO" }
+        repo.saveThemeMode(clean)
+        _uiState.update { it.copy(themeMode = clean, settingsFeedback = "Theme updated: $clean") }
+    }
+
+    fun setCustomWallpaperFromUri(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = runCatching {
+                val ctx = getApplication<Application>()
+                val outFile = java.io.File(ctx.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+                ctx.filesDir.listFiles()?.filter { it.name.startsWith("custom_wallpaper_") }?.forEach { it.delete() }
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    java.io.FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                }
+                outFile.absolutePath
+            }.getOrNull()
+            if (!saved.isNullOrBlank()) {
+                repo.saveCustomWallpaperPath(saved)
+                _uiState.update { it.copy(customWallpaperPath = saved, settingsFeedback = "Gallery wallpaper applied!") }
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        val ctx = getApplication<Application>()
+        ctx.filesDir.listFiles()?.filter { it.name.startsWith("custom_wallpaper_") }?.forEach { it.delete() }
+        repo.saveCustomWallpaperPath("")
+        _uiState.update { it.copy(customWallpaperPath = "", settingsFeedback = "Default theme restored.") }
+    }
+
+    fun saveAdMobConfig(unitId: String, enabled: Boolean) {
+        val clean = unitId.trim()
+        repo.saveAdMobRewardedUnitId(clean)
+        repo.setAdsForFreeUsersEnabled(enabled)
+        _uiState.update {
+            it.copy(
+                adMobRewardedUnitId = clean,
+                adsForFreeUsersEnabled = enabled,
+                settingsFeedback = if (enabled) "Owner AdMob monetization enabled!" else "AdMob ads disabled."
+            )
+        }
+    }
+
     fun saveHfToken(token: String) {
         val clean = token.trim()
-        settingsRepo.saveHfToken(clean)
+        repo.saveHfToken(clean)
         _uiState.update {
             it.copy(
                 hfToken = clean,
-                statusText = if (clean.isBlank()) "HF Token cleared." else "Free HF Token saved!"
+                settingsFeedback = if (clean.isBlank()) "HF Token cleared." else "Free HF Token saved!"
             )
         }
     }

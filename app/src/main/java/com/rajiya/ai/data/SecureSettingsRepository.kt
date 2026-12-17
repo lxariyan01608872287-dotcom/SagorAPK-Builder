@@ -38,6 +38,30 @@ class SecureSettingsRepository(context: Context) {
         securePrefs.edit().remove(KEY_GEMINI_API).apply()
     }
 
+    fun getThemeMode(): String = appPrefs.getString(KEY_THEME_MODE, "AUTO") ?: "AUTO"
+
+    fun saveThemeMode(mode: String) {
+        appPrefs.edit().putString(KEY_THEME_MODE, mode.trim()).apply()
+    }
+
+    fun getCustomWallpaperPath(): String = appPrefs.getString(KEY_CUSTOM_WALLPAPER, "") ?: ""
+
+    fun saveCustomWallpaperPath(path: String) {
+        appPrefs.edit().putString(KEY_CUSTOM_WALLPAPER, path.trim()).apply()
+    }
+
+    fun getAdMobRewardedUnitId(): String = appPrefs.getString(KEY_ADMOB_UNIT_ID, "ca-app-pub-4488025753674712/3244065145") ?: "ca-app-pub-4488025753674712/3244065145"
+
+    fun saveAdMobRewardedUnitId(unitId: String) {
+        appPrefs.edit().putString(KEY_ADMOB_UNIT_ID, unitId.trim()).apply()
+    }
+
+    fun isAdsForFreeUsersEnabled(): Boolean = appPrefs.getBoolean(KEY_ADS_ENABLED, true)
+
+    fun setAdsForFreeUsersEnabled(enabled: Boolean) {
+        appPrefs.edit().putBoolean(KEY_ADS_ENABLED, enabled).apply()
+    }
+
     fun getHfToken(): String = securePrefs.getString(KEY_HF_TOKEN, "") ?: ""
 
     fun saveHfToken(token: String) {
@@ -129,6 +153,11 @@ class SecureSettingsRepository(context: Context) {
         private const val KEY_CUSTOM_BUILD_REPO = "custom_github_build_repo"
         private const val KEY_TELEGRAM_BOT_TOKEN = "telegram_report_bot_token"
         private const val KEY_TELEGRAM_CHAT_ID = "telegram_report_chat_id"
+        private const val KEY_HF_TOKEN = "hf_token"
+        private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_CUSTOM_WALLPAPER = "custom_wallpaper_path"
+        private const val KEY_ADMOB_UNIT_ID = "admob_rewarded_unit_id"
+        private const val KEY_ADS_ENABLED = "ads_for_free_users"
         private const val KEY_TEXT_MODEL = "gemini_text_model"
         private const val KEY_LIVE_MODEL = "gemini_live_model"
         private const val KEY_VOICE_NAME = "rajiya_voice_name"

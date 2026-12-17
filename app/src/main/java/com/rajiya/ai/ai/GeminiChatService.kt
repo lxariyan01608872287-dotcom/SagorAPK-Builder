@@ -69,6 +69,7 @@ object GeminiChatService {
 
     private val IMAGE_EDIT_MODELS = listOf(
         "gemini-2.5-flash-image",
+        "gemini-2.0-flash-exp-image-generation",
         "gemini-nano-banana-2.1",
         "gemini-3.1-flash-lite-image"
     )
@@ -133,11 +134,18 @@ object GeminiChatService {
                 )
             }
             if (looksLikeImageEditOrGenRequest(userMessage, hasCurrentOrRecentImage)) {
-                val targetImageB64 = imageBase64 ?: recentHistoryImageB64
+                val qLower = userMessage.lowercase()
+                val refersToExistingPhoto = listOf(
+                    "এডিট", "edit", "বদল", "পরিবর্তন", "ব্যাকগ্রাউন্ড", "background",
+                    "পোশাক", "জ্যাকেট", "শার্ট", "পাঞ্জাবি", "এই ছবি", "ছবিটা", "ছবিটি",
+                    "change", "remove", "replace", "enhance", "modify", "আগের ছবি"
+                ).any { qLower.contains(it) }
+                val targetImageB64 = imageBase64 ?: if (refersToExistingPhoto) recentHistoryImageB64 else null
                 return@withContext editOrGenerateImage(
                     apiKey = trimmedKey,
                     userPrompt = userMessage,
-                    imageBase64 = targetImageB64
+                    imageBase64 = targetImageB64,
+                    hfToken = hfToken
                 )
             }
 
@@ -515,7 +523,8 @@ object GeminiChatService {
     private fun editOrGenerateImage(
         apiKey: String,
         userPrompt: String,
-        imageBase64: String?
+        imageBase64: String?,
+        hfToken: String = ""
     ): ChatApiResult {
         val cleanPrompt = userPrompt.trim()
         val lower = cleanPrompt.lowercase()
@@ -579,12 +588,18 @@ object GeminiChatService {
             )
             if (res is ChatApiResult.Failure) {
                 lastFailure = res
-                if (res.errorMessage.contains("unavailable", ignoreCase = true) ||
-                    res.errorMessage.contains("404", ignoreCase = true)
+                val msg = res.errorMessage
+                if (msg.contains("429") || msg.contains("quota", ignoreCase = true) ||
+                    msg.contains("rate limit", ignoreCase = true) || msg.contains("resource_exhausted", ignoreCase = true)
+                ) {
+                    break
+                }
+                if (msg.contains("unavailable", ignoreCase = true) ||
+                    msg.contains("404", ignoreCase = true)
                 ) {
                     continue
                 }
-                return res
+                continue
             }
 
             val root = JSONObject((res as ChatApiResult.Success).reply)
@@ -897,7 +912,7 @@ object GeminiChatService {
             val encoded = URLEncoder.encode(prompt.take(360), "UTF-8")
             val seed = (System.currentTimeMillis() % 100000L).toInt()
             val urlStr = "https://image.pollinations.ai/prompt/$encoded?width=1024&height=1024&model=flux&nologo=true&seed=$seed"
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 25000
                 readTimeout = 45000
@@ -928,7 +943,7 @@ object GeminiChatService {
     private fun callHuggingFaceTextToImage(hfToken: String, prompt: String): ChatApiResult {
         return try {
             val urlStr = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 25000
@@ -958,15 +973,15 @@ object GeminiChatService {
     }
 
     private fun callHuggingFaceImageEdit(hfToken: String, prompt: String, imageBase64: String): ChatApiResult {
-        val models = listOf(
-            "black-forest-labs/FLUX.1-Kontext-dev",
-            "Qwen/Qwen-Image-Edit"
+        val endpoints = listOf(
+            "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-Kontext-dev",
+            "https://router.huggingface.co/hf-inference/models/Qwen/Qwen-Image-Edit",
+            "https://router.huggingface.co/fal-ai/fal-ai/flux-kontext/dev"
         )
         var lastErr = "ছবি এডিট করা যায়নি।"
-        for (model in models) {
+        for (urlStr in endpoints) {
             try {
-                val urlStr = "https://router.huggingface.co/hf-inference/models/$model"
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
                     connectTimeout = 25000
@@ -975,7 +990,7 @@ object GeminiChatService {
                     setRequestProperty("Content-Type", "application/json")
                 }
                 val body = JSONObject()
-                    .put("inputs", "data:image/jpeg;base64,$imageBase64")
+                    .put("inputs", imageBase64)
                     .put("parameters", JSONObject().put("prompt", prompt))
                     .toString()
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }

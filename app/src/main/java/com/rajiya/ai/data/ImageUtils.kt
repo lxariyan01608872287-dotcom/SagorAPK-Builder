@@ -77,13 +77,13 @@ object ImageUtils {
             if (!file.exists()) return false
             val isJpg = imagePath.endsWith(".jpg", ignoreCase = true) || imagePath.endsWith(".jpeg", ignoreCase = true)
             val mimeType = if (isJpg) "image/jpeg" else "image/png"
-            val displayName = "RajiyaAI_${System.currentTimeMillis()}.${if (isJpg) "jpg" else "png"}"
+            val displayName = "SagorAI_${System.currentTimeMillis()}.${if (isJpg) "jpg" else "png"}"
 
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/RajiyaAI")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/SagorAI")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
             }
@@ -136,7 +136,7 @@ object ImageUtils {
         return try {
             val bytes = Base64.decode(base64Data, Base64.DEFAULT)
             val dir = File(context.filesDir, "chat_videos").apply { mkdirs() }
-            val file = File(dir, "rajiya_vid_${System.currentTimeMillis()}.mp4")
+            val file = File(dir, "sagor_vid_${System.currentTimeMillis()}.mp4")
             FileOutputStream(file).use { it.write(bytes) }
             file.absolutePath
         } catch (_: Exception) {
@@ -148,12 +148,12 @@ object ImageUtils {
         return try {
             val file = File(videoPath)
             if (!file.exists()) return null
-            val displayName = "RajiyaAI_${System.currentTimeMillis()}.mp4"
+            val displayName = "SagorAI_${System.currentTimeMillis()}.mp4"
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/RajiyaAI")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/SagorAI")
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
             }
