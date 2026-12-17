@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">SAGOR AI</string>
+    <string name="accessibility_service_description">Allows SAGOR AI to exit apps and return to your phone home screen or navigate back on voice or chat command.</string>
+</resources>
