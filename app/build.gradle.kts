@@ -8,15 +8,28 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.rajiya.ai"
+        applicationId = "com.sadiya.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        versionName = "2.7.0"
+        versionCode = 79
+        versionName = "2.8.3"
+    }
+
+    signingConfigs {
+        create("sagor") {
+            storeFile = file("sagor-signing.jks")
+            storePassword = "sagor2026"
+            keyAlias = "sagor"
+            keyPassword = "sagor2026"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("sagor")
+        }
         release {
+            signingConfig = signingConfigs.getByName("sagor")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -57,5 +70,6 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.gms:play-services-ads:23.3.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
