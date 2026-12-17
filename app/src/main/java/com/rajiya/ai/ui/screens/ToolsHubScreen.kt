@@ -1,7 +1,6 @@
 package com.rajiya.ai.ui.screens
 
 import com.rajiya.ai.data.LicenseManager
-import com.rajiya.ai.license.TelegramReportService
 
 import android.app.Activity
 import android.app.ActivityManager
